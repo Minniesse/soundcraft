@@ -26,12 +26,12 @@ fail=0 n=0
 
 tree() {  # tree <package> <target> <crate> [cargo args...]; sets rc and out
   local pkg=$1 target=$2 crate=$3; shift 3
-  local args=(tree --locked -p "$pkg" -e normal -i "$crate" "$@")
+  local args=(tree --locked -p "$pkg" -e normal,build -i "$crate" "$@")
   [ "$target" = wasm32 ] && args+=(--target wasm32-unknown-unknown)
   out=$(cargo "${args[@]}" 2>&1); rc=$?
 }
 has_feature() {  # has_feature [cargo args...]: 0 if $dep is built with $feat, 1 without, 3 not in the graph, 2 error
-  local args=(tree --locked -p "$pkg" -e normal -f '{p} {f}' --prefix none "$@")
+  local args=(tree --locked -p "$pkg" -e normal,build -f '{p} {f}' --prefix none "$@")
   [ "$target" = wasm32 ] && args+=(--target wasm32-unknown-unknown)
   out=$(cargo "${args[@]}" 2>&1) || return 2
   grep -q "^$dep v" <<<"$out" || return 3

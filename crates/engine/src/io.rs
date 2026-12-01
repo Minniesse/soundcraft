@@ -259,7 +259,13 @@ pub fn import_video_bytes(e: &mut Engine, path: &str, bytes: Vec<u8>, at: Sample
     let stem = Path::new(path).file_stem().and_then(OsStr::to_str).unwrap_or("Video").to_string();
     let ext = Path::new(path).extension().and_then(OsStr::to_str).unwrap_or("mp4").to_ascii_lowercase();
     let bytes: Arc<[u8]> = bytes.into();
-    let movie = soundcraft_video::Movie::open(Arc::clone(&bytes)).map(|m| m.info().clone());
+    let movie = soundcraft_video::Movie::open(Arc::clone(&bytes)).and_then(|movie| {
+        movie.check_codecs()?;
+        Ok(movie.info().clone())
+    });
+    if matches!(movie, Err(soundcraft_video::VideoError::CodecDisabled)) {
+        return Err(EngineError::Unsupported(format!("{path}: {}", soundcraft_video::VideoError::CodecDisabled)));
+    }
     let audio_name = format!("{stem} audio.{}", if ext == "mov" { "mp4" } else { ext.as_str() });
     let audio = import_audio_bytes(e, &audio_name, &bytes, Some(path), None, at);
     let info = match (movie, &audio) {

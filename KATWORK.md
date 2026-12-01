@@ -39,6 +39,12 @@ answer `[]`, as the plan's test asks.
 not in the CLI or web build graph with the gate off, and are with the defaults; `crates/engine/tests/katwork_profile.rs`
 runs the engine with the gate off.
 
+## Codec profile
+
+The KatWork CLI and web builds use `--no-default-features`. Without the default-on
+`patent-codecs` gate, SoundCraft keeps Motion JPEG and the permitted audio decoders and rejects
+new imports containing excluded tracks. Older sessions keep their video metadata.
+
 ## The marks
 
 The ArtCraft name, wordmark and logos are trademarks of the ArtCraft Team and are not covered by the app's licence. This fork

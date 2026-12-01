@@ -144,6 +144,15 @@ pub fn decode_import(path: &str, rate: u32) -> Result<DecodedImport> {
 
 fn decode_import_bytes(name: &str, bytes: &[u8], rate: u32) -> Result<(craft_audio::AudioInfo, Arc<SourceAudio>)> {
     let ext = Path::new(name).extension().and_then(OsStr::to_str).map(str::to_ascii_lowercase);
+    if !cfg!(feature = "patent-codecs") {
+        use craft_audio::{CodecId, Container};
+        let raw_blocked = bytes.len() >= 7 && matches!(craft_audio::detect_container(bytes, None), Some(Container::Adts | Container::Ac3));
+        let blocked_track = craft_audio::tracks(bytes, ext.as_deref())
+            .is_ok_and(|tracks| tracks.iter().any(|t| matches!(t.codec, CodecId::Aac | CodecId::HeAac | CodecId::Ac3 | CodecId::Eac3)));
+        if raw_blocked || blocked_track {
+            return Err(EngineError::Unsupported(format!("{name}: codec not available in this build")));
+        }
+    }
     let (info, buf) = craft_audio::decode(bytes, ext.as_deref()).map_err(|err| EngineError::Io(format!("{name}: {err}")))?;
     let buf = at_rate(buf, rate, MAX_IMPORT_SAMPLES).map_err(|e| EngineError::Io(format!("{name}: {}", e.message("file is too large to import"))))?;
     if buf.frames() == 0 {

@@ -14,7 +14,8 @@ name = "soundcraft-web"
 path = "src/main.rs"
 
 [features]
-default = ["plugin-hosts"]
+default = ["plugin-hosts", "patent-codecs"]
+patent-codecs = ["soundcraft-engine/patent-codecs"]
 # The plug-in hosts (see soundcraft-engine). The KatWork build turns it off.
 plugin-hosts = ["soundcraft-engine/plugin-hosts", "soundcraft-ui-egui/plugin-hosts", "soundcraft-playback/plugin-hosts"]
 

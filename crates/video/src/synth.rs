@@ -153,6 +153,7 @@ pub fn test_pattern_mp4(secs: u32) -> Result<Vec<u8>> {
 }
 
 /// A MOV with `n` ProRes 422 HQ frames (64x48) at 25 fps; frame i has luma 16 + 8 i (8-bit scale).
+#[cfg(feature = "patent-codecs")]
 pub fn prores_mov(n: usize) -> Result<Vec<u8>> {
     use crate::prores::{ChromaFormat, Encoder, Frame, Profile};
     let (w, h) = (64u32, 48u32);

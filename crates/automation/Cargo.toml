@@ -21,7 +21,8 @@ thiserror.workspace = true
 clap.workspace = true
 
 [features]
-default = ["plugin-hosts"]
+default = ["plugin-hosts", "patent-codecs"]
+patent-codecs = ["soundcraft-engine/patent-codecs"]
 # Forwarded to the engine (see soundcraft-engine).
 plugin-hosts = ["soundcraft-engine/plugin-hosts"]
 

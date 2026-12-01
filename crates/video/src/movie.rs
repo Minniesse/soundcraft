@@ -1,6 +1,8 @@
 //! [`Movie`]: open an MP4/MOV, report its picture format, and decode frames at times to RGBA.
 
-use crate::convert::{Matrix, Planes, planar_to_rgba, scale_rgba};
+use crate::convert::scale_rgba;
+#[cfg(feature = "patent-codecs")]
+use crate::convert::{Matrix, Planes, planar_to_rgba};
 use crate::isobmff::{self, ByteSource, CodecConfig, Mp4File, TrackKind};
 use crate::{Result, VideoError};
 use std::collections::VecDeque;
@@ -83,12 +85,19 @@ impl MovieInfo {
 }
 
 enum Codec {
-    H264 { avcc: Vec<u8> },
+    #[cfg(feature = "patent-codecs")]
+    H264 {
+        avcc: Vec<u8>,
+    },
+    #[cfg(feature = "patent-codecs")]
     ProRes,
     Jpeg,
     Unsupported(String),
+    #[cfg(not(feature = "patent-codecs"))]
+    Disabled,
 }
 
+#[cfg(feature = "patent-codecs")]
 struct H264State {
     dec: crate::h264::Decoder,
     /// Next sample (decode order) to feed.
@@ -97,6 +106,20 @@ struct H264State {
     last_out: Option<usize>,
     /// Output pictures not requested yet (presentation index → picture).
     ready: std::collections::BTreeMap<usize, crate::h264::Picture>,
+}
+
+fn disabled_codec(codec: &CodecConfig) -> bool {
+    matches!(
+        codec,
+        CodecConfig::Avc(_)
+            | CodecConfig::Hevc(_)
+            | CodecConfig::ProRes { .. }
+            | CodecConfig::Dnx { .. }
+            | CodecConfig::Apv(_)
+            | CodecConfig::Aac(_)
+            | CodecConfig::Ac3 { .. }
+            | CodecConfig::Eac3 { .. }
+    ) || matches!(codec, CodecConfig::Unknown { fourcc, .. } if matches!(&fourcc.0, b"mp2v" | b"mpg2"))
 }
 
 /// A tiny LRU of decoded frames.
@@ -138,9 +161,11 @@ pub struct Movie {
     /// Presentation index → sample index (decode order).
     order: Vec<usize>,
     /// Sample index → presentation index.
+    #[cfg(feature = "patent-codecs")]
     rank: Vec<usize>,
     /// Presentation index → time in seconds.
     times: Vec<f64>,
+    #[cfg(feature = "patent-codecs")]
     h264: Option<H264State>,
     cache: Lru<usize>,
     thumbs: Lru<(usize, u32)>,
@@ -177,7 +202,9 @@ impl Movie {
         let n = t.samples.len();
         let mut order: Vec<usize> = (0..n).collect();
         order.sort_by_key(|&i| (t.samples.get(i).map_or(0, |s| s.pts), i));
+        #[cfg(feature = "patent-codecs")]
         let mut rank = vec![0usize; n];
+        #[cfg(feature = "patent-codecs")]
         for (p, &i) in order.iter().enumerate() {
             if let Some(r) = rank.get_mut(i) {
                 *r = p;
@@ -216,6 +243,7 @@ impl Movie {
         }
         let pixel_aspect = vp.and_then(|v| v.pixel_aspect).filter(|&(h, v)| h > 0 && v > 0).map_or(1.0, |(h, v)| f64::from(h) / f64::from(v));
         let (codec, name, detail) = match t.codec() {
+            #[cfg(feature = "patent-codecs")]
             Some(CodecConfig::Avc(c)) => {
                 let (ok, prof) = match c.profile {
                     66 => (true, "Baseline"),
@@ -234,6 +262,7 @@ impl Movie {
                     (Codec::Unsupported(format!("{detail} (only 8-bit 4:2:0 H.264 is supported)")), "h264", detail)
                 }
             }
+            #[cfg(feature = "patent-codecs")]
             Some(CodecConfig::ProRes { fourcc }) => {
                 let f = fourcc.0;
                 let flavour = match &f {
@@ -248,6 +277,8 @@ impl Movie {
                 (Codec::ProRes, "prores", format!("Apple ProRes {flavour}"))
             }
             Some(CodecConfig::Jpeg { fourcc }) if &fourcc.0 != b"mjpb" => (Codec::Jpeg, "mjpeg", "Motion JPEG".to_string()),
+            #[cfg(not(feature = "patent-codecs"))]
+            Some(other) if disabled_codec(other) => (Codec::Disabled, other.name(), other.name().to_ascii_uppercase()),
             Some(other) => {
                 let nm = other.name();
                 (Codec::Unsupported(format!("{nm} pictures are not supported yet (H.264, ProRes and Motion JPEG are)")), nm, nm.to_ascii_uppercase())
@@ -266,11 +297,39 @@ impl Movie {
             frame_count: n,
             codec: name.to_string(),
             codec_detail: detail,
-            decodable: !matches!(codec, Codec::Unsupported(_)),
+            decodable: match codec {
+                Codec::Unsupported(_) => false,
+                #[cfg(not(feature = "patent-codecs"))]
+                Codec::Disabled => false,
+                _ => true,
+            },
             has_audio,
             quicktime: mp4.is_quicktime,
         };
-        Ok(Movie { src, mp4, track, info, codec, order, rank, times, h264: None, cache: Lru::new(12), thumbs: Lru::new(256), decoded: 0 })
+        Ok(Movie {
+            src,
+            mp4,
+            track,
+            info,
+            codec,
+            order,
+            times,
+            #[cfg(feature = "patent-codecs")]
+            rank,
+            #[cfg(feature = "patent-codecs")]
+            h264: None,
+            cache: Lru::new(12),
+            thumbs: Lru::new(256),
+            decoded: 0,
+        })
+    }
+
+    /// Check every track before creating clips for a newly imported movie.
+    pub fn check_codecs(&self) -> Result<()> {
+        if !cfg!(feature = "patent-codecs") && self.mp4.tracks.iter().flat_map(|t| &t.entries).any(|e| disabled_codec(&e.codec)) {
+            return Err(VideoError::CodecDisabled);
+        }
+        Ok(())
     }
 
     pub fn info(&self) -> &MovieInfo {
@@ -320,11 +379,14 @@ impl Movie {
         }
         let f = match &self.codec {
             Codec::Unsupported(why) => return Err(VideoError::Unsupported(why.clone())),
-            Codec::ProRes | Codec::Jpeg => {
+            #[cfg(not(feature = "patent-codecs"))]
+            Codec::Disabled => return Err(VideoError::CodecDisabled),
+            #[cfg(feature = "patent-codecs")]
+            Codec::H264 { .. } => self.decode_h264(index)?,
+            _ => {
                 let s = self.order.get(index).copied().ok_or(VideoError::OutOfRange)?;
                 Arc::new(self.decode_intra(s, index)?)
             }
-            Codec::H264 { .. } => self.decode_h264(index)?,
         };
         self.cache.put(index, Arc::clone(&f));
         Ok(f)
@@ -336,6 +398,7 @@ impl Movie {
         let i = self.frame_index_at(secs).ok_or(VideoError::OutOfRange)?;
         let max_h = max_h.clamp(4, 1080);
         let key = match self.codec {
+            #[cfg(feature = "patent-codecs")]
             Codec::H264 { .. } => {
                 let s = self.order.get(i).copied().ok_or(VideoError::OutOfRange)?;
                 let k = self.mp4.tracks.get(self.track).map_or(0, |t| t.sync_sample_before(s));
@@ -351,6 +414,9 @@ impl Movie {
         } else {
             match &self.codec {
                 Codec::Unsupported(why) => return Err(VideoError::Unsupported(why.clone())),
+                #[cfg(not(feature = "patent-codecs"))]
+                Codec::Disabled => return Err(VideoError::CodecDisabled),
+                #[cfg(feature = "patent-codecs")]
                 Codec::H264 { avcc } => {
                     let avcc = avcc.clone();
                     let s = self.order.get(key).copied().ok_or(VideoError::OutOfRange)?;
@@ -399,6 +465,7 @@ impl Movie {
         let time = self.times.get(index).copied().unwrap_or(0.0);
         self.decoded += 1;
         match self.codec {
+            #[cfg(feature = "patent-codecs")]
             Codec::ProRes => {
                 let (hdr, ..) = crate::prores::FrameHeader::parse(&data).map_err(|e| VideoError::Decode(e.to_string()))?;
                 let (w, h) = (u32::from(hdr.width), u32::from(hdr.height));
@@ -431,6 +498,7 @@ impl Movie {
         }
     }
 
+    #[cfg(feature = "patent-codecs")]
     fn h264_to_frame(&self, p: &crate::h264::Picture, index: usize) -> Frame {
         let m = Matrix::for_code(p.color.matrix, p.height, p.color.full_range);
         let rgba = planar_to_rgba(
@@ -451,6 +519,7 @@ impl Movie {
     }
 
     /// Decode one sample with a fresh decoder (keyframe thumbnails).
+    #[cfg(feature = "patent-codecs")]
     fn decode_h264_single(&mut self, avcc: &[u8], sample: usize, index: usize) -> Result<Frame> {
         let mut dec = crate::h264::Decoder::from_avcc(avcc).map_err(|e| VideoError::Decode(e.to_string()))?;
         dec.set_max_picture_luma_samples(MAX_PIXELS);
@@ -470,6 +539,7 @@ impl Movie {
     /// at most 16, so a stream that produces nothing for this long will produce nothing.
     const MAX_SAMPLES_WITHOUT_PICTURE: usize = 256;
 
+    #[cfg(feature = "patent-codecs")]
     fn decode_h264(&mut self, index: usize) -> Result<Arc<Frame>> {
         let Codec::H264 { avcc } = &self.codec else { return Err(VideoError::Unsupported("not H.264".into())) };
         let target = self.order.get(index).copied().ok_or(VideoError::OutOfRange)?;

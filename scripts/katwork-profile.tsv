@@ -7,3 +7,13 @@ soundcraft-web wasm32 - soundcraft-clap-host present
 soundcraft-web wasm32 - soundcraft-vst3-host present
 soundcraft-web wasm32 - soundcraft-au-host present
 soundcraft-web wasm32 - clap-sys absent
+soundcraft-cli native - craft-video/h264-decode present
+soundcraft-cli native - craft-video/prores present
+soundcraft-cli native - craft-audio/aac-decode present
+soundcraft-cli native - craft-audio/ac3-decode present
+soundcraft-cli native - symphonia-codec-aac present
+soundcraft-web wasm32 - craft-video/h264-decode present
+soundcraft-web wasm32 - craft-video/prores present
+soundcraft-web wasm32 - craft-audio/aac-decode present
+soundcraft-web wasm32 - craft-audio/ac3-decode present
+soundcraft-web wasm32 - symphonia-codec-aac present

@@ -1,0 +1,73 @@
+//! The test subprocess encodes an original synthetic image and tone.
+#![cfg(not(feature = "patent-codecs"))]
+
+use std::path::PathBuf;
+use std::process::Command;
+
+use soundcraft_engine::{Engine, io};
+
+const DISABLED: &str = "codec not available in this build";
+
+fn fixture(extension: &str, formats: &[&str], audio_only: bool) -> Vec<u8> {
+    let tool = std::env::var_os("SOUNDCRAFT_FFMPEG").map_or_else(|| PathBuf::from("ffmpeg"), PathBuf::from);
+    let mut cmd = Command::new(tool);
+    cmd.args(["-v", "error", "-filter_threads", "1", "-filter_complex_threads", "1", "-threads", "1"]);
+    if !audio_only {
+        cmd.args(["-f", "lavfi", "-i", "testsrc2=size=64x48:rate=25"]);
+    }
+    let output = cmd
+        .args(["-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000", "-t", "0.12", "-threads", "1"])
+        .args(formats)
+        .args(["-movflags", "frag_keyframe+empty_moov", "-f", extension, "pipe:1"])
+        .output()
+        .expect("FFmpeg is required for the codec fixtures");
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    output.stdout
+}
+
+#[test]
+fn patent_codecs_are_refused_cleanly() {
+    let mut engine = Engine::default();
+    let state = (engine.session().tracks.len(), engine.session().sources.len(), engine.session().videos.len());
+    let movies = [
+        ("คลิป AVC ร่วมเสียง.mp4", &["-c:v", "libx264", "-tag:v", "avc1", "-c:a", "alac"][..], "mp4"),
+        ("คลิป AVC3.mp4", &["-c:v", "libx264", "-tag:v", "avc3", "-an"], "mp4"),
+        ("คลิป HEVC.mp4", &["-c:v", "libx265", "-x265-params", "pools=1:frame-threads=1:log-level=error", "-tag:v", "hvc1", "-an"], "mp4"),
+        ("คลิป HEV1.mp4", &["-c:v", "libx265", "-x265-params", "pools=1:frame-threads=1:log-level=error", "-tag:v", "hev1", "-an"], "mp4"),
+        ("คลิป ProRes.mov", &["-c:v", "prores", "-profile:v", "2", "-an"], "mov"),
+        ("คลิป MJPEG+AAC.mov", &["-c:v", "mjpeg", "-c:a", "aac"], "mov"),
+    ];
+    let mut failures = Vec::new();
+    for (name, formats, ext) in movies {
+        let result = io::import_video_bytes(&mut engine, name, fixture(ext, formats, false), 0);
+        if !matches!(result, Err(ref e) if e.to_string().contains(DISABLED) && e.to_string().contains(name)) {
+            failures.push(format!("{name}: {result:?}"));
+        }
+    }
+    let name = "เสียง ทดสอบ.wav";
+    let bytes = fixture("mp4", &["-c:a", "aac"], true);
+    let aac = io::import_audio_bytes(&mut engine, name, &bytes, None, None, 0);
+    if !matches!(aac, Err(ref e) if e.to_string().contains(DISABLED) && e.to_string().contains(name)) {
+        failures.push(format!("{name}: {aac:?}"));
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+    assert_eq!((engine.session().tracks.len(), engine.session().sources.len(), engine.session().videos.len()), state);
+    let allowed = fixture("mov", &["-c:v", "mjpeg", "-an"], false);
+    let imported = io::import_video_bytes(&mut engine, "คลิป ทดสอบ.mov", allowed, 0).expect("next import");
+    assert_eq!(imported["video"]["info"]["decodable"], true);
+}
+
+#[test]
+fn royalty_free_codecs_still_work() {
+    let bytes = fixture("mov", &["-c:v", "mjpeg", "-an"], false);
+    let mut movie = soundcraft_video::Movie::open(bytes).expect("open MJPEG");
+    let first = movie.frame(0).expect("decode picture");
+    assert_eq!((first.width, first.height, first.rgba.len()), (64, 48, 64 * 48 * 4));
+
+    let mut engine = Engine::default();
+    let bytes = fixture("mp4", &["-c:a", "alac"], true);
+    io::import_audio_bytes(&mut engine, "เสียง ALAC.m4a", &bytes, None, None, 0).expect("import ALAC");
+    let source = engine.session().sources.last().expect("imported source");
+    let audio = engine.session().pool.get(source.id).expect("decoded source");
+    assert!(audio.buffer.channels.iter().flatten().any(|sample| sample.abs() > 0.05));
+}

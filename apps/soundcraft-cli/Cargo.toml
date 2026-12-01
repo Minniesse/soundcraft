@@ -18,7 +18,8 @@ path = "src/main.rs"
 workspace = true
 
 [features]
-default = ["plugin-hosts"]
+default = ["plugin-hosts", "patent-codecs"]
+patent-codecs = ["soundcraft-engine/patent-codecs"]
 # The CLAP, VST3 and Audio Units hosts (see soundcraft-engine). The KatWork build turns it off.
 plugin-hosts = ["soundcraft-engine/plugin-hosts", "soundcraft-automation/plugin-hosts"]
 
