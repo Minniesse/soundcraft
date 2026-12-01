@@ -15,12 +15,11 @@ fn fixture(extension: &str, formats: &[&str], audio_only: bool) -> Vec<u8> {
     if !audio_only {
         cmd.args(["-f", "lavfi", "-i", "testsrc2=size=64x48:rate=25"]);
     }
-    let output = cmd
-        .args(["-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000", "-t", "0.12", "-threads", "1"])
-        .args(formats)
-        .args(["-movflags", "frag_keyframe+empty_moov", "-f", extension, "pipe:1"])
-        .output()
-        .expect("FFmpeg is required for the codec fixtures");
+    cmd.args(["-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000", "-t", "0.12", "-threads", "1"]).args(formats);
+    if matches!(extension, "mov" | "mp4") {
+        cmd.args(["-movflags", "frag_keyframe+empty_moov"]);
+    }
+    let output = cmd.args(["-f", extension, "pipe:1"]).output().expect("FFmpeg is required for the codec fixtures");
     assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
     output.stdout
 }
@@ -49,6 +48,14 @@ fn patent_codecs_are_refused_cleanly() {
     let aac = io::import_audio_bytes(&mut engine, name, &bytes, None, None, 0);
     if !matches!(aac, Err(ref e) if e.to_string().contains(DISABLED) && e.to_string().contains(name)) {
         failures.push(format!("{name}: {aac:?}"));
+    }
+    for (format, encoder) in [("adts", "aac"), ("ac3", "ac3"), ("eac3", "eac3")] {
+        let name = format!("เสียง ทดสอบ.{format}");
+        let bytes = fixture(format, &["-c:a", encoder], true);
+        let result = io::import_audio_bytes(&mut engine, &name, &bytes, None, None, 0);
+        if !matches!(result, Err(ref e) if e.to_string().contains(DISABLED) && e.to_string().contains(&name)) {
+            failures.push(format!("{name}: {result:?}"));
+        }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
     assert_eq!((engine.session().tracks.len(), engine.session().sources.len(), engine.session().videos.len()), state);
