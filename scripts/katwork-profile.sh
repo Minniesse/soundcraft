@@ -42,9 +42,22 @@ absent() {
     { [ "$rc" = 0 ] && grep -q 'nothing to print' <<<"$out"; }
 }
 
-members=$(cargo metadata --locked --no-deps --format-version 1 2>/dev/null |
-  python3 -c 'import json,sys; print("\n".join(p["name"] for p in json.load(sys.stdin)["packages"]))')
-[ -n "$members" ] || { echo "FAIL: cargo metadata listed no workspace package"; exit 1; }
+metadata=$(cargo metadata --locked --all-features --format-version 1) ||
+  { echo "FAIL: cargo metadata could not resolve the workspace"; exit 1; }
+declarations=$(python3 -c '
+import json
+import sys
+
+data = json.load(sys.stdin)
+members = set(data["workspace_members"])
+for package in data["packages"]:
+    name = package["name"]
+    if package["id"] in members:
+        print("member", name)
+    print("package", name)
+    for feature in package["features"]:
+        print("feature", f"{name}/{feature}")
+' <<<"$metadata") || exit 1
 locked() { grep -qx "name = \"$1\"" Cargo.lock; }
 
 # `|| [ -n "$pkg" ]` keeps a last row that has no final newline.
@@ -55,10 +68,16 @@ while read -r pkg target feats crate control || [ -n "$pkg" ]; do
     native|wasm32) ;;
     *) echo "FAIL: row $n: target must be native or wasm32, not '$target'"; fail=1; continue ;;
   esac
-  if ! grep -qx -- "$pkg" <<<"$members"; then echo "FAIL: row $n: $pkg is not a package of this workspace"; fail=1; continue; fi
+  if ! grep -Fqx -- "member $pkg" <<<"$declarations"; then echo "FAIL: row $n: $pkg is not a package of this workspace"; fail=1; continue; fi
   if [ "$feats" = - ]; then extra=(); else extra=(--features "$feats"); fi
   if [[ "$crate" == */* ]]; then
     dep=${crate%%/*} feat=${crate#*/}
+    # Keep the explicit HEIF decoder ban even before any resolved package defines it.
+    if [ "$control" = absent ] && ! grep -Fqx -- "feature $crate" <<<"$declarations"; then
+      if [ "$crate" != craft-heif/decode ] || grep -Fqx 'package craft-heif' <<<"$declarations"; then
+        echo "FAIL: row $n: Cargo metadata does not declare $crate"; fail=1; continue
+      fi
+    fi
     has_feature --no-default-features "${extra[@]}"; r=$?
     case $r in
       1|3) echo "ok: $dep is built without $feat in $pkg ($target, KatWork features: $feats)$([ $r = 3 ] && echo ": $dep is not in the graph")" ;;
