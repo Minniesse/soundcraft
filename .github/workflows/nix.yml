@@ -5,9 +5,9 @@ name: Nix
 on:
   push:
     branches: [main]
-    paths: ["flake.nix", "flake.lock", "nix/**", "Cargo.lock", ".github/workflows/nix.yml"]
+    paths: ["flake.nix", "flake.lock", "nix/**", "Cargo.lock", ".cargo/**", "scripts/*check-git-sources.py", ".github/workflows/nix.yml"]
   pull_request:
-    paths: ["flake.nix", "flake.lock", "nix/**", "Cargo.lock", ".github/workflows/nix.yml"]
+    paths: ["flake.nix", "flake.lock", "nix/**", "Cargo.lock", ".cargo/**", "scripts/*check-git-sources.py", ".github/workflows/nix.yml"]
   workflow_dispatch:
 
 permissions:
@@ -34,4 +34,5 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - run: python3 scripts/test-check-git-sources.py
       - run: python3 scripts/check-git-sources.py
