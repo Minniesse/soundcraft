@@ -7,7 +7,7 @@
 #   The KatWork build is `--no-default-features [--features <katwork-features>]`; with it, <crate> must not be in the
 #   normal-dependency graph of <package>. The last column is the control: with the default features (the upstream
 #   build) <crate> must be `present`, which proves the gate defaults on and that <crate> is spelt right; `absent`
-#   marks a row whose crate is not in that graph even upstream (the assertion is then vacuous, and is printed so).
+#   marks a row whose crate is absent upstream as well. Both controls require absence in the KatWork graph.
 #   An `absent` control proves <crate> is spelt right another way: it must be a package of Cargo.lock (cargo tree
 #   resolves only <package>'s own graph, so a crate the workspace has elsewhere also gives "did not match").
 #   Every row's <package> must be a workspace member: `-p` with a misspelt package gives the same "did not match".
@@ -68,7 +68,7 @@ while read -r pkg target feats crate control || [ -n "$pkg" ]; do
     has_feature; r=$?
     case "$control:$r" in
       present:0) echo "ok: control: $dep is built with $feat in $pkg with the default features" ;;
-      absent:1|absent:3) echo "note: $dep is not built with $feat in $pkg ($target) upstream either; this row is vacuous" ;;
+      absent:1|absent:3) echo "note: $dep is not built with $feat in $pkg ($target) upstream either" ;;
       *) echo "FAIL: control ($control): $dep with $feat in $pkg ($target) upstream: got $r (0 with, 1 without, 3 no $dep)"; fail=1 ;;
     esac
     continue
@@ -90,7 +90,7 @@ while read -r pkg target feats crate control || [ -n "$pkg" ]; do
         sed 's/^/  /' <<<"$out" | head -10; fail=1
       fi ;;
     absent)
-      if absent && locked "$crate"; then echo "note: $crate is not in $pkg ($target) upstream either; this row is vacuous"
+      if absent && locked "$crate"; then echo "note: $crate is not in $pkg ($target) upstream either"
       else echo "FAIL: control: $crate is in $pkg ($target) upstream, or is not in the workspace at all (a typo?), but the row says absent:"; sed 's/^/  /' <<<"$out" | head -10; fail=1; fi ;;
     *) echo "FAIL: row $n: control must be present or absent, not '$control'"; fail=1 ;;
   esac

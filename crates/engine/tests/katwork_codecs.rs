@@ -25,6 +25,22 @@ fn fixture(extension: &str, formats: &[&str], audio_only: bool) -> Vec<u8> {
 }
 
 #[test]
+fn excluded_video_cannot_fall_back_to_audio_when_oversize() {
+    let mut bytes = fixture("mp4", &["-c:v", "libx264", "-tag:v", "avc1", "-c:a", "alac"], false);
+    // Patch the visual sample entry's width and height, keeping the audio and samples intact.
+    let avc = bytes.windows(8).position(|chunk| chunk == b"avc1\0\0\0\0").unwrap();
+    assert_eq!(&bytes[avc + 28..avc + 32], &[0, 64, 0, 48]);
+    bytes[avc + 28..avc + 32].copy_from_slice(&[0x20, 2, 0x20, 2]);
+
+    let mut engine = Engine::default();
+    let before = engine.session_arc();
+    let name = "คลิป ภาพใหญ่.mp4";
+    let result = io::import_video_bytes(&mut engine, name, bytes, 0);
+    assert!(matches!(result, Err(ref e) if e.to_string().contains(DISABLED) && e.to_string().contains(name)), "{result:?}");
+    assert!(std::sync::Arc::ptr_eq(&before, &engine.session_arc()), "refused import changed the session");
+}
+
+#[test]
 fn patent_codecs_are_refused_cleanly() {
     let mut engine = Engine::default();
     let state = (engine.session().tracks.len(), engine.session().sources.len(), engine.session().videos.len());

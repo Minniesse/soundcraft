@@ -45,6 +45,16 @@ jobs:
         run: |
           set -o pipefail
           cargo test --locked -p soundcraft-engine --no-default-features --test katwork_codecs 2>&1 | tee katwork-codecs.log
-          grep -Eq '^test result: ok\. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out;' katwork-codecs.log
+          grep -Eq '^test result: ok\. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out;' katwork-codecs.log
+      - name: Exclude the synthetic H.264 encoder and example
+        run: |
+          set -o pipefail
+          cargo test --locked -p soundcraft-video --no-default-features --doc 2>&1 | tee katwork-video-doc.log
+          grep -Eq '^test result: ok\. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out;' katwork-video-doc.log
+          if cargo check --locked -p soundcraft-video --no-default-features --example test_movie >katwork-video-example.log 2>&1; then
+            echo "test_movie built without patent-codecs"
+            exit 1
+          fi
+          grep -F 'target `test_movie` in package `soundcraft-video` requires the features: `patent-codecs`' katwork-video-example.log
       - run: cargo build --locked -p soundcraft-cli --no-default-features
       - run: cargo build --locked -p soundcraft-web --no-default-features --target wasm32-unknown-unknown

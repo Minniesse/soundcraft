@@ -23,5 +23,9 @@ serde.workspace = true
 [dev-dependencies]
 proptest.workspace = true
 
+[[example]]
+name = "test_movie"
+required-features = ["patent-codecs"]
+
 [lints]
 workspace = true

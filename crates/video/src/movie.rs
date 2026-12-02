@@ -189,7 +189,19 @@ impl Movie {
     /// Open a movie from any random-access source (e.g. a `std::fs::File` on native targets, so
     /// large movies are not read into memory).
     pub fn open_source(src: SharedSource) -> Result<Movie> {
+        Self::open_source_impl(src, false)
+    }
+
+    /// Open a new import, refusing excluded sample descriptions before processing any track.
+    pub fn open_for_import(bytes: impl Into<Arc<[u8]>>) -> Result<Movie> {
+        Self::open_source_impl(Arc::new(bytes.into()), true)
+    }
+
+    fn open_source_impl(src: SharedSource, importing: bool) -> Result<Movie> {
         let mp4 = isobmff::open(&*src).map_err(|e| VideoError::Container(e.to_string()))?;
+        if importing && !cfg!(feature = "patent-codecs") && mp4.tracks.iter().flat_map(|t| &t.entries).any(|e| disabled_codec(&e.codec)) {
+            return Err(VideoError::CodecDisabled);
+        }
         let track = mp4
             .tracks
             .iter()
@@ -324,14 +336,6 @@ impl Movie {
         })
     }
 
-    /// Check every track before creating clips for a newly imported movie.
-    pub fn check_codecs(&self) -> Result<()> {
-        if !cfg!(feature = "patent-codecs") && self.mp4.tracks.iter().flat_map(|t| &t.entries).any(|e| disabled_codec(&e.codec)) {
-            return Err(VideoError::CodecDisabled);
-        }
-        Ok(())
-    }
-
     pub fn info(&self) -> &MovieInfo {
         &self.info
     }
@@ -447,6 +451,7 @@ impl Movie {
     }
 
     /// Size the sample table declares for `sample` (0 when there is none).
+    #[cfg(feature = "patent-codecs")]
     fn declared_size(&self, sample: usize) -> usize {
         self.mp4.tracks.get(self.track).and_then(|t| t.samples.get(sample)).map_or(0, |s| s.size as usize)
     }
@@ -534,9 +539,11 @@ impl Movie {
     /// Most sample bytes one frame request feeds the decoder (eight samples at the 256 MiB cap):
     /// a request decodes from the previous keyframe, and a sample table whose entries all name
     /// one large payload would otherwise read and parse it once per sample.
+    #[cfg(feature = "patent-codecs")]
     const MAX_REQUEST_BYTES: usize = 2 << 30;
     /// Most samples one frame request feeds without a picture coming out: the reorder depth is
     /// at most 16, so a stream that produces nothing for this long will produce nothing.
+    #[cfg(feature = "patent-codecs")]
     const MAX_SAMPLES_WITHOUT_PICTURE: usize = 256;
 
     #[cfg(feature = "patent-codecs")]
