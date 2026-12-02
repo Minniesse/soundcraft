@@ -4,6 +4,7 @@
 use std::path::PathBuf;
 use std::process::Command;
 
+use serde_json::json;
 use soundcraft_engine::{Engine, io};
 
 const DISABLED: &str = "codec not available in this build";
@@ -86,6 +87,7 @@ fn royalty_free_codecs_still_work() {
     let mut movie = soundcraft_video::Movie::open(bytes).expect("open MJPEG");
     let first = movie.frame(0).expect("decode picture");
     assert_eq!((first.width, first.height, first.rgba.len()), (64, 48, 64 * 48 * 4));
+    assert!(first.rgba.chunks_exact(4).any(|pixel| pixel[..3] != first.rgba[..3]), "the MJPEG frame should have more than one colour");
 
     let mut engine = Engine::default();
     let bytes = fixture("mp4", &["-c:a", "alac"], true);
@@ -93,4 +95,18 @@ fn royalty_free_codecs_still_work() {
     let source = engine.session().sources.last().expect("imported source");
     let audio = engine.session().pool.get(source.id).expect("decoded source");
     assert!(audio.buffer.channels.iter().flatten().any(|sample| sample.abs() > 0.05));
+}
+
+#[test]
+fn sampler_refuses_excluded_audio_without_changing_the_session() {
+    let mut engine = Engine::default();
+    engine.execute("track.new", &json!({"kind": "instrument", "format": "stereo"})).expect("instrument track");
+    let track = engine.session().tracks.last().expect("new track").id;
+    let before = engine.session_arc();
+    for (name, container, encoder) in [("เสียง AAC.m4a", "mp4", "aac"), ("เสียง Dolby.ac3", "ac3", "ac3")] {
+        let bytes = fixture(container, &["-c:a", encoder], true);
+        let result = io::load_sampler_bytes(&mut engine, track, name, &bytes);
+        assert!(matches!(result, Err(ref e) if e.to_string().contains(DISABLED) && e.to_string().contains(name)), "{result:?}");
+        assert!(std::sync::Arc::ptr_eq(&before, &engine.session_arc()), "refused sample changed the session");
+    }
 }
