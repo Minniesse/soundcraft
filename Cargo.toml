@@ -67,18 +67,18 @@ midir = "=0.11.1"
 craft-docpath = { version = "0.1.0", git = "https://github.com/storytold/craft-libs", rev = "a3fca1707941bce4768586661ccbb94c44ee46eb" }
 
 # Video containers and bitstreams, shared with the other craft apps.
-craft-media = { version = "0.1.0", git = "https://github.com/Minniesse/craft-libs", rev = "0ac0a51971ca11537b4aa1ab44b17c8587e928b3" }
+craft-media = { version = "0.1.0", git = "https://github.com/Minniesse/craft-libs", rev = "5a0c5a70a98944aa389a77a4e15a9cdbfa7a35ff" }
 # H.264 and ProRes codecs shared with the other Craft apps.
-craft-video = { version = "0.1.0", git = "https://github.com/Minniesse/craft-libs", rev = "0ac0a51971ca11537b4aa1ab44b17c8587e928b3", default-features = false, features = ["mjpeg"] }
+craft-video = { version = "0.1.0", git = "https://github.com/Minniesse/craft-libs", rev = "5a0c5a70a98944aa389a77a4e15a9cdbfa7a35ff", default-features = false, features = ["mjpeg"] }
 # Audio file formats, codecs and waveform overviews, shared with the other craft apps. It shares
 # types with craft-media, so both stay on one rev.
 # Standard MIDI Files and the note/controller model, shared with the other craft apps.
-craft-midi = { version = "0.1.0", git = "https://github.com/Minniesse/craft-libs", rev = "0ac0a51971ca11537b4aa1ab44b17c8587e928b3", features = ["serde"] }
-craft-audio = { version = "0.1.0", git = "https://github.com/Minniesse/craft-libs", rev = "0ac0a51971ca11537b4aa1ab44b17c8587e928b3", default-features = false, features = ["symphonia-core", "lossless-encode", "peaks", "serde"] }
-craft-time = { version = "0.1.0", git = "https://github.com/Minniesse/craft-libs", rev = "0ac0a51971ca11537b4aa1ab44b17c8587e928b3" }
+craft-midi = { version = "0.1.0", git = "https://github.com/Minniesse/craft-libs", rev = "5a0c5a70a98944aa389a77a4e15a9cdbfa7a35ff", features = ["serde"] }
+craft-audio = { version = "0.1.0", git = "https://github.com/Minniesse/craft-libs", rev = "5a0c5a70a98944aa389a77a4e15a9cdbfa7a35ff", default-features = false, features = ["symphonia-core", "lossless-encode", "peaks", "serde"] }
+craft-time = { version = "0.1.0", git = "https://github.com/Minniesse/craft-libs", rev = "5a0c5a70a98944aa389a77a4e15a9cdbfa7a35ff" }
 # AAF property-stream framing, shared with the other craft apps.
-craft-aaf = { version = "0.1.0", git = "https://github.com/Minniesse/craft-libs", rev = "0ac0a51971ca11537b4aa1ab44b17c8587e928b3" }
-craft-scraft-format = { version = "0.1.0", git = "https://github.com/Minniesse/craft-libs", rev = "0ac0a51971ca11537b4aa1ab44b17c8587e928b3" }
+craft-aaf = { version = "0.1.0", git = "https://github.com/Minniesse/craft-libs", rev = "5a0c5a70a98944aa389a77a4e15a9cdbfa7a35ff" }
+craft-scraft-format = { version = "0.1.0", git = "https://github.com/Minniesse/craft-libs", rev = "5a0c5a70a98944aa389a77a4e15a9cdbfa7a35ff" }
 # craft-update: app-specific pretend versions apply to startup and manual checks.
 craft-update = { version = "=0.1.0", git = "https://github.com/storytold/craft-libs", rev = "a3fca1707941bce4768586661ccbb94c44ee46eb", features = ["egui"] }
 craft-mcp-server = { version = "=0.1.0", git = "https://github.com/storytold/craft-libs", rev = "a3fca1707941bce4768586661ccbb94c44ee46eb" }
