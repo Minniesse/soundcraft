@@ -57,6 +57,16 @@ class CheckGitSources(unittest.TestCase):
         )
         self.assert_refused("unapproved git sources")
 
+    def test_multiple_craft_library_revisions_are_refused(self):
+        extra = ""
+        for name, pin in (("craft-audio", "a" * 40), ("craft-video", "b" * 40)):
+            extra += (
+                f'\n[[package]]\nname = "{name}"\nversion = "0.1.0"\n'
+                f'source = "git+https://github.com/Minniesse/craft-libs?rev={pin}#{pin}"\n'
+            )
+        self.lock(extra)
+        self.assert_refused("multiple Minniesse/craft-libs revisions")
+
     def test_cargo_config_patch_is_refused(self):
         self.config('[patch.crates-io]\nother = { path = "unapproved" }\n')
         self.assert_refused("overrides Cargo's locked sources")

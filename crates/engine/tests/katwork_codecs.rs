@@ -110,3 +110,36 @@ fn sampler_refuses_excluded_audio_without_changing_the_session() {
         assert!(std::sync::Arc::ptr_eq(&before, &engine.session_arc()), "refused sample changed the session");
     }
 }
+
+#[test]
+fn prefixed_vorbis_imports_into_the_timeline_and_sampler() {
+    // The Vorbis tone and prefixes are the Craft Libraries reduced-reader regression fixtures.
+    let tone = include_bytes!("fixtures/katwork-tone.ogg");
+    let mut engine = Engine::default();
+    engine.execute("track.new", &json!({"kind": "instrument", "format": "stereo"})).expect("instrument track");
+    let track = engine.session().tracks.last().expect("new track").id;
+    let mut failures = Vec::new();
+    for (name, prefix) in [
+        ("เสียง Vorbis Dolby.ogg", [0x0b, 0x77, 0, 0, 0, 0x40, 0x40, 0]),
+        ("เสียง Vorbis ADTS.ogg", [0xff, 0xf1, 0x50, 0x80, 0x06, 0x1f, 0xfc, 0]),
+    ] {
+        let bytes = [&prefix[..], tone].concat();
+        match io::import_audio_bytes(&mut engine, name, &bytes, None, None, 0) {
+            Ok(_) => {
+                let source = engine.session().sources.last().expect("imported source");
+                let audio = engine.session().pool.get(source.id).expect("decoded source");
+                assert!(audio.buffer.channels.iter().flatten().any(|sample| sample.abs() > 0.01));
+            }
+            Err(error) => failures.push(format!("{name}: import returned {error}")),
+        }
+        let loaded = io::load_sampler_bytes(&mut engine, track, name, &bytes);
+        if !matches!(loaded, Ok(ref result) if result["frames"].as_u64().is_some_and(|frames| frames > 0)) {
+            failures.push(format!("{name}: sampler returned {loaded:?}"));
+        }
+        let malformed = io::import_audio_bytes(&mut engine, name, &prefix, None, None, 0).expect_err("incomplete frame");
+        if malformed.to_string().contains(DISABLED) {
+            failures.push(format!("{name}: an incomplete frame was called a disabled codec"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
