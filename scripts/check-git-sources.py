@@ -27,9 +27,13 @@ def main():
                 raise ValueError(f"{name} replaces a Cargo source")
 
     lock = tomllib.loads((root / "Cargo.lock").read_text(encoding="utf-8"))
-    rejected = sorted({package["source"] for package in lock["package"] if not approved(package.get("source", ""))})
+    sources = {package["source"] for package in lock["package"] if "source" in package}
+    rejected = sorted(source for source in sources if not approved(source))
     if rejected:
         raise ValueError("unapproved git sources:\n" + "\n".join(rejected))
+    revisions = {match[1] for source in sources if (match := KATWORK.fullmatch(source))}
+    if len(revisions) > 1:
+        raise ValueError("multiple Minniesse/craft-libs revisions: " + ", ".join(sorted(revisions)))
     subprocess.run(["cargo", "metadata", "--locked", "--format-version", "1"], cwd=root, stdout=subprocess.DEVNULL, check=True)
 
 

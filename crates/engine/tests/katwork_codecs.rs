@@ -119,10 +119,9 @@ fn prefixed_vorbis_imports_into_the_timeline_and_sampler() {
     engine.execute("track.new", &json!({"kind": "instrument", "format": "stereo"})).expect("instrument track");
     let track = engine.session().tracks.last().expect("new track").id;
     let mut failures = Vec::new();
-    for (name, prefix) in [
-        ("เสียง Vorbis Dolby.ogg", [0x0b, 0x77, 0, 0, 0, 0x40, 0x40, 0]),
-        ("เสียง Vorbis ADTS.ogg", [0xff, 0xf1, 0x50, 0x80, 0x06, 0x1f, 0xfc, 0]),
-    ] {
+    for (name, prefix) in
+        [("เสียง Vorbis Dolby.ogg", [0x0b, 0x77, 0, 0, 0, 0x40, 0x40, 0]), ("เสียง Vorbis ADTS.ogg", [0xff, 0xf1, 0x50, 0x80, 0x06, 0x1f, 0xfc, 0])]
+    {
         let bytes = [&prefix[..], tone].concat();
         match io::import_audio_bytes(&mut engine, name, &bytes, None, None, 0) {
             Ok(_) => {

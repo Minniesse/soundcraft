@@ -143,17 +143,22 @@ pub fn decode_import(path: &str, rate: u32) -> Result<DecodedImport> {
 }
 
 pub(crate) fn decode_audio_file(name: &str, bytes: &[u8]) -> Result<(craft_audio::AudioInfo, AudioBuffer)> {
+    const DISABLED_CODEC: &str = "codec not available in this build";
     let ext = Path::new(name).extension().and_then(OsStr::to_str).map(str::to_ascii_lowercase);
     if !cfg!(feature = "patent-codecs") {
-        use craft_audio::{CodecId, Container};
-        let raw_blocked = bytes.len() >= 7 && matches!(craft_audio::detect_container(bytes, None), Some(Container::Adts | Container::Ac3));
+        use craft_audio::CodecId;
         let blocked_track = craft_audio::tracks(bytes, ext.as_deref())
             .is_ok_and(|tracks| tracks.iter().any(|t| matches!(t.codec, CodecId::Aac | CodecId::HeAac | CodecId::Ac3 | CodecId::Eac3)));
-        if raw_blocked || blocked_track {
-            return Err(EngineError::Unsupported(format!("{name}: codec not available in this build")));
+        if blocked_track {
+            return Err(EngineError::Unsupported(format!("{name}: {DISABLED_CODEC}")));
         }
     }
-    craft_audio::decode(bytes, ext.as_deref()).map_err(|err| EngineError::Io(format!("{name}: {err}")))
+    craft_audio::decode(bytes, ext.as_deref()).map_err(|error| match error {
+        craft_audio::AudioError::Unsupported(message) if !cfg!(feature = "patent-codecs") && message == DISABLED_CODEC => {
+            EngineError::Unsupported(format!("{name}: {message}"))
+        }
+        error => EngineError::Io(format!("{name}: {error}")),
+    })
 }
 
 fn decode_import_bytes(name: &str, bytes: &[u8], rate: u32) -> Result<(craft_audio::AudioInfo, Arc<SourceAudio>)> {
