@@ -23,9 +23,20 @@
 
 pub mod convert;
 mod movie;
+#[cfg_attr(
+    not(feature = "patent-codecs"),
+    doc = r#"
+The reduced build excludes the synthetic H.264 encoder.
+
+```compile_fail
+soundcraft_video::synth::h264_mp4_with(1, 1, 1, 1, 24, &|_, _, _| [16, 128, 128]).unwrap();
+```
+"#
+)]
 pub mod synth;
 
 pub use craft_media::{bitstream, isobmff};
+#[cfg(feature = "patent-codecs")]
 pub use craft_video::{h264::decode as h264, prores};
 
 pub use isobmff::ByteSource;
@@ -34,6 +45,8 @@ pub use movie::{Frame, Movie, MovieInfo, SharedSource, fit_size};
 /// Errors from opening or decoding a movie.
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
 pub enum VideoError {
+    #[error("codec not available in this build")]
+    CodecDisabled,
     #[error("not a readable movie: {0}")]
     Container(String),
     #[error("the movie has no video track")]
@@ -50,8 +63,10 @@ pub type Result<T> = std::result::Result<T, VideoError>;
 
 /// Open a movie and return its description (convenience for importers).
 pub fn probe(bytes: &[u8]) -> Result<MovieInfo> {
-    Movie::open(bytes.to_vec()).map(|m| m.info().clone())
+    let movie = Movie::open_for_import(bytes)?;
+    Ok(movie.info().clone())
 }
 
 #[cfg(test)]
+#[cfg(feature = "patent-codecs")]
 mod tests;

@@ -12,7 +12,8 @@ workspace = true
 
 [features]
 # ASIO audio devices on Windows (see soundcraft-playback's `asio` feature).
-default = ["plugin-hosts"]
+default = ["plugin-hosts", "patent-codecs"]
+patent-codecs = ["soundcraft-engine/patent-codecs"]
 asio = ["soundcraft-playback/asio"]
 # The plug-in hosts (see soundcraft-engine).
 plugin-hosts = [

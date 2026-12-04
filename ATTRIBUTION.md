@@ -39,6 +39,7 @@ here. The subset uses default_fonts; the parent face uses monochrome_emoji_fonts
 
 | Path | Author | Source | License |
 |---|---|---|---|
+| `crates/engine/tests/fixtures/katwork-tone.ogg` | SoundCraft and craft-libs contributors | Synthetic Vorbis tone from [the Craft Libraries regression fixture](https://github.com/Minniesse/craft-libs/blob/5a0c5a70a98944aa389a77a4e15a9cdbfa7a35ff/crates/audio/tests/fixtures/tone.ogg) | MIT OR Apache-2.0 |
 | `assets/app-icon/icon.svg` | SoundCraft contributors | original (hand-placed SVG paths; placeholder app icon) | MIT OR Apache-2.0 |
 | `packaging/macos/dmg/` (all files) | @XusBadia | original (macOS DMG window background and layout, from the app icon; see `packaging/macos/dmg/README.md`) | MIT OR Apache-2.0 |
 | `assets/app-icon/soundcraft-1024.png` | SoundCraft contributors | original, rendered from `icon.svg` | MIT OR Apache-2.0 |

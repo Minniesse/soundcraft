@@ -142,9 +142,27 @@ pub fn decode_import(path: &str, rate: u32) -> Result<DecodedImport> {
     Ok(DecodedImport { key: file_key(Path::new(path)), rate, info, audio })
 }
 
-fn decode_import_bytes(name: &str, bytes: &[u8], rate: u32) -> Result<(craft_audio::AudioInfo, Arc<SourceAudio>)> {
+pub(crate) fn decode_audio_file(name: &str, bytes: &[u8]) -> Result<(craft_audio::AudioInfo, AudioBuffer)> {
+    const DISABLED_CODEC: &str = "codec not available in this build";
     let ext = Path::new(name).extension().and_then(OsStr::to_str).map(str::to_ascii_lowercase);
-    let (info, buf) = craft_audio::decode(bytes, ext.as_deref()).map_err(|err| EngineError::Io(format!("{name}: {err}")))?;
+    if !cfg!(feature = "patent-codecs") {
+        use craft_audio::CodecId;
+        let blocked_track = craft_audio::tracks(bytes, ext.as_deref())
+            .is_ok_and(|tracks| tracks.iter().any(|t| matches!(t.codec, CodecId::Aac | CodecId::HeAac | CodecId::Ac3 | CodecId::Eac3)));
+        if blocked_track {
+            return Err(EngineError::Unsupported(format!("{name}: {DISABLED_CODEC}")));
+        }
+    }
+    craft_audio::decode(bytes, ext.as_deref()).map_err(|error| match error {
+        craft_audio::AudioError::Unsupported(message) if !cfg!(feature = "patent-codecs") && message == DISABLED_CODEC => {
+            EngineError::Unsupported(format!("{name}: {message}"))
+        }
+        error => EngineError::Io(format!("{name}: {error}")),
+    })
+}
+
+fn decode_import_bytes(name: &str, bytes: &[u8], rate: u32) -> Result<(craft_audio::AudioInfo, Arc<SourceAudio>)> {
+    let (info, buf) = decode_audio_file(name, bytes)?;
     let buf = at_rate(buf, rate, MAX_IMPORT_SAMPLES).map_err(|e| EngineError::Io(format!("{name}: {}", e.message("file is too large to import"))))?;
     if buf.frames() == 0 {
         return Err(EngineError::Io(format!("{name}: no audio")));

@@ -32,7 +32,8 @@ craft-docpath.workspace = true
 winsafe = { version = "0.0.29", features = ["kernel"] }
 
 [features]
-default = ["plugin-hosts"]
+default = ["plugin-hosts", "patent-codecs"]
+patent-codecs = ["soundcraft-video/patent-codecs", "craft-audio/decode"]
 # The CLAP, VST3 and Audio Units hosts. Without it a `clap:`, `vst3:` or `au:` plug-in id is an
 # unknown plug-in and the hosted plug-in lists are empty.
 plugin-hosts = ["dep:soundcraft-clap-host", "dep:soundcraft-vst3-host", "dep:soundcraft-au-host", "soundcraft-mix/plugin-hosts"]

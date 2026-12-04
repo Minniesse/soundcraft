@@ -23,7 +23,7 @@ mod strip;
 use bundle::BundleLimits;
 pub use bundle::{BUNDLE_EXTENSION, open_session_bytes, session_bundle};
 pub use import::{DecodedImport, add_source, decode_import, import_audio_bytes, load_sampler_bytes, relink_videos};
-pub(crate) use import::{MAX_IMPORT_SAMPLES, at_rate, place_decoded};
+pub(crate) use import::{MAX_IMPORT_SAMPLES, at_rate, decode_audio_file, place_decoded};
 pub use midi::{export_midi, import_midi_bytes};
 pub use midi_take::{
     MAX_MIDI_TAKE_EVENTS, MidiPass, MidiTake, MidiTakeEvent, add_midi_recording, add_midi_recording_from, midi_record_inputs, records_midi,
@@ -259,7 +259,10 @@ pub fn import_video_bytes(e: &mut Engine, path: &str, bytes: Vec<u8>, at: Sample
     let stem = Path::new(path).file_stem().and_then(OsStr::to_str).unwrap_or("Video").to_string();
     let ext = Path::new(path).extension().and_then(OsStr::to_str).unwrap_or("mp4").to_ascii_lowercase();
     let bytes: Arc<[u8]> = bytes.into();
-    let movie = soundcraft_video::Movie::open(Arc::clone(&bytes)).map(|m| m.info().clone());
+    let movie = soundcraft_video::Movie::open_for_import(Arc::clone(&bytes)).map(|movie| movie.info().clone());
+    if matches!(movie, Err(soundcraft_video::VideoError::CodecDisabled)) {
+        return Err(EngineError::Unsupported(format!("{path}: {}", soundcraft_video::VideoError::CodecDisabled)));
+    }
     let audio_name = format!("{stem} audio.{}", if ext == "mov" { "mp4" } else { ext.as_str() });
     let audio = import_audio_bytes(e, &audio_name, &bytes, Some(path), None, at);
     let info = match (movie, &audio) {

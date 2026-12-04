@@ -140,6 +140,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(dir);
     }
 
+    #[cfg(feature = "patent-codecs")]
     #[test]
     fn import_video_adds_a_video_track_and_survives_save_and_open() {
         let dir = std::env::temp_dir().join(format!("sc-video-import-{}", std::process::id()));
